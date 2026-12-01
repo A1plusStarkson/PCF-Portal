@@ -13,6 +13,7 @@ export default function App({ userEmail, userName: accountName, onSignOut, userR
   const [documents, setDocuments] = useState([]);
   const [reimbursements, setReimbursements] = useState([]);
   const [announcements, setAnnouncements] = useState([]);
+  const [cashCounts, setCashCounts] = useState([]);
   const [role, setRole] = useState(userRole || "Accounting");
   /* Non-admins are locked to their assigned role; admins may view-as any role. */
   useEffect(() => { setRole(userRole || "Accounting"); }, [userRole]);
@@ -655,7 +656,7 @@ export default function App({ userEmail, userName: accountName, onSignOut, userR
     setAuditLog(nextAudit);
     const next = {
       dataVersion: DATA_VERSION, funds, requests, disbursements, liquidations,
-      replenishments, auditLog: nextAudit, documents, reimbursements, announcements,
+      replenishments, auditLog: nextAudit, documents, reimbursements, announcements, cashCounts,
     };
     /* Guarded: syncedRef is null until the initial load finishes, and a throw
        here must not skip the flush below. */
@@ -669,7 +670,7 @@ export default function App({ userEmail, userName: accountName, onSignOut, userR
     try { sessionStorage.removeItem("pcp.accountingStaff"); sessionStorage.removeItem("pcp.financeChecker"); } catch (e) { /* storage unavailable */ }
     if (onSignOut) onSignOut();
   }, [onSignOut, userName, userEmail, funds, requests, disbursements, liquidations,
-      replenishments, auditLog, documents, reimbursements, announcements]);
+      replenishments, auditLog, documents, reimbursements, announcements, cashCounts]);
 
   useEffect(() => {
     (async () => {
@@ -725,13 +726,14 @@ export default function App({ userEmail, userName: accountName, onSignOut, userR
       setDocuments(source.documents || []);
       setReimbursements(source.reimbursements || []);
       setAnnouncements(source.announcements || []);
+      setCashCounts(source.cashCounts || []);
 
       /* Baseline for per-record change detection. */
       const startState = {
         funds: startFunds, requests: source.requests || [], disbursements: source.disbursements || [],
         liquidations: source.liquidations || [], replenishments: source.replenishments || [],
         auditLog: source.auditLog || [], documents: source.documents || [], reimbursements: source.reimbursements || [],
-        announcements: source.announcements || [],
+        announcements: source.announcements || [], cashCounts: source.cashCounts || [],
       };
       if (!readFailed && (seedFromBlob || !rows.length)) {
         /* Either a legacy migration, or an empty store that needs initialising.
@@ -781,12 +783,12 @@ export default function App({ userEmail, userName: accountName, onSignOut, userR
 
   useEffect(() => {
     if (!loaded) return;
-    const next = { dataVersion: DATA_VERSION, funds, requests, disbursements, liquidations, replenishments, auditLog, documents, reimbursements, announcements };
+    const next = { dataVersion: DATA_VERSION, funds, requests, disbursements, liquidations, replenishments, auditLog, documents, reimbursements, announcements, cashCounts };
     /* The only write path: sync the records that actually changed to their own
        rows in Supabase. No blob, no browser copy — one store, so two accounts
        cannot end up looking at different versions of the same database. */
     try { syncRecords(diffSync(syncedRef.current, next)); } catch (e) { /* best effort */ }
-  }, [funds, requests, disbursements, liquidations, replenishments, auditLog, documents, reimbursements, announcements, loaded]);
+  }, [funds, requests, disbursements, liquidations, replenishments, auditLog, documents, reimbursements, announcements, cashCounts, loaded]);
 
   /* ---- Live sync ----
      Streams every change to pcp_records into this tab, so accounts converge
@@ -806,7 +808,7 @@ export default function App({ userEmail, userName: accountName, onSignOut, userR
       funds: setFunds, requests: setRequests, disbursements: setDisbursements,
       liquidations: setLiquidations, replenishments: setReplenishments,
       auditLog: setAuditLog, documents: setDocuments, reimbursements: setReimbursements,
-      announcements: setAnnouncements,
+      announcements: setAnnouncements, cashCounts: setCashCounts,
     };
     let channel = null;
     let stopped = false;
@@ -3048,6 +3050,26 @@ export default function App({ userEmail, userName: accountName, onSignOut, userR
     }));
     logAudit("Announcements Updated", "Home Page", `${list.length} announcement(s) published`);
   }, [announcements, userName, role, logAudit]);
+
+  /* ---- PCF Analysis: cash counts (26-pcf-analysis.jsx) ----
+     Recorded by anyone who handles the fund (not a PCF Requestor, not while
+     previewing another role), for their own plants only. One record per
+     count, never edited; the expected Cash on Hand is frozen with it. */
+  const canRecordCashCount = !isRequestor && role === (userRole || "Accounting");
+  const visibleCashCounts = useMemo(() => cashCounts.filter((c) => inScope(c.branchCode)), [cashCounts, inScope]);
+  const recordCashCount = useCallback((fund, c) => {
+    if (!canRecordCashCount || !fund || !inScope(fund.branchCode)) return;
+    const variance = round2(c.countedAmount - c.expectedCoh);
+    setCashCounts((cs) => [...cs, {
+      id: uid("cc"), branchCode: fund.branchCode, date: c.date,
+      countedAmount: c.countedAmount, expectedCoh: c.expectedCoh, variance,
+      countedBy: c.countedBy, remarks: c.remarks || "",
+      createdBy: userName || userEmail || role, createdAt: new Date().toISOString().slice(0, 19),
+    }]);
+    logAudit("Cash Count", fund.label || plantLabel(fund.branchCode),
+      `${fmtDate(c.date)} · counted ${peso(c.countedAmount)} · expected ${peso(c.expectedCoh)} · variance ${peso(variance)} · by ${c.countedBy}`
+      + (c.remarks ? ` · ${c.remarks}` : ""));
+  }, [canRecordCashCount, inScope, userName, userEmail, role, logAudit]);
   /* Fund balance per plant (its whole branch family, as the plant dashboard
      counts it) — only for roles with the dashboard, as before. */
   const homeFunds = useMemo(() => {
@@ -3563,6 +3585,14 @@ export default function App({ userEmail, userName: accountName, onSignOut, userR
             funds={visibleFunds} requests={visibleRequests} disbursements={visibleDisbursements}
             liquidations={visibleLiquidations} replenishments={visibleReplenishments}
             focus={agingFocus}
+          />
+        )}
+        {activeModule === "analysis" && (
+          <PcfAnalysisTab
+            funds={visibleFunds} disbursements={visibleDisbursements} liquidations={visibleLiquidations}
+            reimbursements={visibleReimbursements} replenishments={visibleReplenishments}
+            cashCounts={visibleCashCounts}
+            canRecordCount={canRecordCashCount} onRecordCount={recordCashCount}
           />
         )}
         {activeModule === "audit" && (

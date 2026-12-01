@@ -703,6 +703,8 @@ const SYNC_COLLECTIONS = [
   "replenishments", "auditLog", "documents", "reimbursements",
   /* Home page announcements, managed in the portal by Accounting / admins. */
   "announcements",
+  /* Petty cash fund counts, one record per count (PCF Analysis, 26-pcf-analysis.jsx). */
+  "cashCounts",
 ];
 
 /* Loads every per-record row from the cloud (empty array when unavailable). */

@@ -1817,6 +1817,8 @@ const ACCOUNTING_MODULES = [
    The Liquidation Aging report lives here so it always covers ALL plants. */
 const MONITORING_MODULES = [
   { key: "aging", label: "Liquidation Aging", icon: Clock },
+  /* Cash position of every fund (26-pcf-analysis.jsx). */
+  { key: "analysis", label: "PCF Analysis", icon: Wallet },
 ];
 
 /* Encode / decode a plant-scoped tab key, e.g. "A1+::requests". */
