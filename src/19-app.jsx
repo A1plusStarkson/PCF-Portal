@@ -493,6 +493,20 @@ export default function App({ userEmail, userName: accountName, onSignOut, userR
   const canUseApprovedModule = emailIn(APPROVED_MODULE_EMAILS) && role === (userRole || "Accounting");
   /* Accounting - Approval / Accounting - Approved (23c-accounting.jsx). */
   const canUseAccountingModules = emailIn(ACCOUNTING_MODULE_EMAILS) && role === (userRole || "Accounting");
+  /* PCF Analysis (26-pcf-analysis.jsx): these accounts only, by the owner's
+     instruction (Dec 2026). Custodians still see only their own plants. */
+  const PCF_ANALYSIS_EMAILS = [
+    "superuser@a1plus.com", "accounting@a1plus.com", "finance@a1plus.com",
+    "puradr@a1plus.com", "lita@a1plus.com",
+  ];
+  const canUsePcfAnalysis = emailIn(PCF_ANALYSIS_EMAILS) && role === (userRole || "Accounting");
+  /* CASH COUNT module (27-cash-count.jsx), by the owner's instruction (Dec
+     2026): these custodian accounts submit counts and see their own history;
+     Accounting / Admin monitor every count, view only. Nobody else sees it. */
+  const CASH_COUNT_SUBMIT_EMAILS = ["finance@a1plus.com", "puradr@a1plus.com", "lita@a1plus.com"];
+  const CASH_COUNT_MONITOR_EMAILS = ["accounting@a1plus.com", "superuser@a1plus.com"];
+  const canSubmitCashCount = emailIn(CASH_COUNT_SUBMIT_EMAILS) && role === (userRole || "Accounting");
+  const canMonitorCashCount = emailIn(CASH_COUNT_MONITOR_EMAILS) && role === (userRole || "Accounting");
   /* Accounts held to a fixed module list (RESTRICTED_MODULE_ACCESS) whatever
      their role or a role preview would grant. */
   const restrictedModules = RESTRICTED_MODULE_ACCESS[(userEmail || "").trim().toLowerCase()] || null;
@@ -2855,7 +2869,9 @@ export default function App({ userEmail, userName: accountName, onSignOut, userR
     if (apprMods.length) {
       groups.push({ key: "approvals", label: "Approvals - Grace Gan", note: isGraceGanAccount ? "" : "View only", items: apprMods.map((m) => ({ tabKey: m.key, label: m.label, icon: m.icon })) });
     }
-    const monMods = MONITORING_MODULES.filter((m) => roleModuleKeys.includes(m.key));
+    const monMods = MONITORING_MODULES.filter((m) => roleModuleKeys.includes(m.key)
+      && (m.key !== "analysis" || canUsePcfAnalysis)
+      && (m.key !== "cashcount" || canSubmitCashCount || canMonitorCashCount));
     if (monMods.length) {
       groups.push({ key: "monitoring", label: "Monitoring", items: monMods.map((m) => ({ tabKey: m.key, label: m.label, icon: m.icon })) });
     }
@@ -2865,7 +2881,7 @@ export default function App({ userEmail, userName: accountName, onSignOut, userR
       groups.push({ key: "admin", label: "Administration", items: globalMods.map((m) => ({ tabKey: m.key, label: m.label, icon: m.icon })) });
     }
     return groups;
-  }, [roleModuleKeys, orderedPlants, canUseApprovalModule, canUseApprovedModule, canUseAccountingModules, isGraceGanAccount, restrictedModules, canAccessPcfDocuments]);
+  }, [roleModuleKeys, orderedPlants, canUseApprovalModule, canUseApprovedModule, canUseAccountingModules, canUsePcfAnalysis, canSubmitCashCount, canMonitorCashCount, isGraceGanAccount, restrictedModules, canAccessPcfDocuments]);
 
   /* Flat set of every valid tab key for this user — used to block navigation to
      unauthorized pages, including manual URL/state tampering. */
@@ -3051,25 +3067,27 @@ export default function App({ userEmail, userName: accountName, onSignOut, userR
     logAudit("Announcements Updated", "Home Page", `${list.length} announcement(s) published`);
   }, [announcements, userName, role, logAudit]);
 
-  /* ---- PCF Analysis: cash counts (26-pcf-analysis.jsx) ----
-     Recorded by anyone who handles the fund (not a PCF Requestor, not while
-     previewing another role), for their own plants only. One record per
-     count, never edited; the expected Cash on Hand is frozen with it. */
-  const canRecordCashCount = !isRequestor && role === (userRole || "Accounting");
+  /* ---- Cash Count module (27-cash-count.jsx) ----
+     Submitted only through the Cash Count module by its submitting accounts
+     (canSubmitCashCount), for their own plants. One record per count, never
+     edited or deleted; the system balance is frozen with it. A count never
+     touches the ledger or any fund balance. */
   const visibleCashCounts = useMemo(() => cashCounts.filter((c) => inScope(c.branchCode)), [cashCounts, inScope]);
-  const recordCashCount = useCallback((fund, c) => {
-    if (!canRecordCashCount || !fund || !inScope(fund.branchCode)) return;
+  const submitCashCount = useCallback((fund, c) => {
+    if (!canSubmitCashCount || !fund || !inScope(fund.branchCode)) return;
     const variance = round2(c.countedAmount - c.expectedCoh);
+    const status = cashCountStatus(variance);
     setCashCounts((cs) => [...cs, {
-      id: uid("cc"), branchCode: fund.branchCode, date: c.date,
-      countedAmount: c.countedAmount, expectedCoh: c.expectedCoh, variance,
-      countedBy: c.countedBy, remarks: c.remarks || "",
-      createdBy: userName || userEmail || role, createdAt: new Date().toISOString().slice(0, 19),
+      id: uid("cc"), branchCode: fund.branchCode, date: c.date, time: c.time,
+      denominations: c.denominations, countedAmount: c.countedAmount, expectedCoh: c.expectedCoh, variance, status,
+      countedBy: userName || userEmail, remarks: c.remarks || "",
+      createdBy: userName || userEmail || role, createdByEmail: (userEmail || "").trim().toLowerCase(),
+      createdAt: new Date().toISOString().slice(0, 19),
     }]);
     logAudit("Cash Count", fund.label || plantLabel(fund.branchCode),
-      `${fmtDate(c.date)} · counted ${peso(c.countedAmount)} · expected ${peso(c.expectedCoh)} · variance ${peso(variance)} · by ${c.countedBy}`
+      `${fmtDate(c.date)} ${fmtCountTime(c.time)} · actual ${peso(c.countedAmount)} · system ${peso(c.expectedCoh)} · ${status} ${signedPeso(variance)}`
       + (c.remarks ? ` · ${c.remarks}` : ""));
-  }, [canRecordCashCount, inScope, userName, userEmail, role, logAudit]);
+  }, [canSubmitCashCount, inScope, userName, userEmail, role, logAudit]);
   /* Fund balance per plant (its whole branch family, as the plant dashboard
      counts it) — only for roles with the dashboard, as before. */
   const homeFunds = useMemo(() => {
@@ -3587,12 +3605,20 @@ export default function App({ userEmail, userName: accountName, onSignOut, userR
             focus={agingFocus}
           />
         )}
-        {activeModule === "analysis" && (
+        {activeModule === "analysis" && canUsePcfAnalysis && (
           <PcfAnalysisTab
             funds={visibleFunds} disbursements={visibleDisbursements} liquidations={visibleLiquidations}
             reimbursements={visibleReimbursements} replenishments={visibleReplenishments}
             cashCounts={visibleCashCounts}
-            canRecordCount={canRecordCashCount} onRecordCount={recordCashCount}
+          />
+        )}
+        {activeModule === "cashcount" && (canSubmitCashCount || canMonitorCashCount) && (
+          <CashCountTab
+            funds={visibleFunds} disbursements={visibleDisbursements} liquidations={visibleLiquidations}
+            reimbursements={visibleReimbursements} replenishments={visibleReplenishments}
+            cashCounts={visibleCashCounts}
+            canSubmit={canSubmitCashCount} canMonitor={canMonitorCashCount}
+            userEmail={userEmail} userName={userName} onSubmit={submitCashCount}
           />
         )}
         {activeModule === "audit" && (

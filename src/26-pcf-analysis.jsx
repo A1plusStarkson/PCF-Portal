@@ -87,68 +87,7 @@ const pctText = (p) => (Math.round(p * 1000) / 10).toFixed(1) + "%";
 const varianceColor = (v) => (Math.abs(v) < 0.005 ? "#15803d" : "var(--danger)");
 const signedPeso = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + peso(Math.abs(v));
 
-function CashCountModal({ fund, position, onClose, onSave }) {
-  const [date, setDate] = useState(todayISO());
-  const [amount, setAmount] = useState("");
-  const [countedBy, setCountedBy] = useState("");
-  const [remarks, setRemarks] = useState("");
-  const counted = Number(amount);
-  const valid = !!date && amount !== "" && counted >= 0 && countedBy.trim();
-  const variance = round2((Number(amount) || 0) - position.coh);
-  return (
-    <div className="pcp-modal-backdrop" onClick={onClose}>
-      <div className="pcp-modal" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
-        <div className="pcp-modal-head">
-          <h3>Record Cash Count — {fund.label || plantLabel(fund.branchCode)}</h3>
-          <button className="pcp-btn pcp-btn-ghost pcp-btn-sm" onClick={onClose}><X size={15} /></button>
-        </div>
-        <div className="pcp-modal-body">
-          <div style={{ background: "var(--paper)", borderRadius: 8, padding: 12, marginBottom: 14, fontSize: 12.5 }}>
-            <div>Custodian: <strong>{fund.custodian || "—"}</strong></div>
-            <div style={{ color: "var(--text-mut)", marginTop: 3 }}>Expected Cash on Hand now: <strong>{peso(position.coh)}</strong></div>
-          </div>
-          <div className="pcp-field-row">
-            <div className="pcp-field pcp-req">
-              <label>Count Date</label>
-              <input type="date" className="pcp-input" value={date} max={todayISO()} onChange={(e) => setDate(e.target.value)} />
-            </div>
-            <div className="pcp-field pcp-req">
-              <label>Cash Counted (₱)</label>
-              <input type="number" min="0" step="0.01" className="pcp-input" autoFocus value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" />
-            </div>
-          </div>
-          <div className="pcp-field pcp-req">
-            <label>Counted By</label>
-            <input className="pcp-input" value={countedBy} onChange={(e) => setCountedBy(e.target.value)} placeholder="Name of the person who counted" />
-          </div>
-          <div className="pcp-field">
-            <label>Remarks</label>
-            <input className="pcp-input" value={remarks} onChange={(e) => setRemarks(e.target.value)} placeholder="Optional — e.g. witnessed by, reason for variance" />
-          </div>
-          {amount !== "" && (
-            <div style={{ fontSize: 12.5, marginTop: 4 }}>
-              Variance: <strong style={{ color: varianceColor(variance) }}>{signedPeso(variance)}</strong>
-              <span style={{ color: "var(--text-mut)" }}> (cash counted − expected Cash on Hand)</span>
-            </div>
-          )}
-          <div className="pcp-hint" style={{ fontSize: 12, marginTop: 8 }}>
-            The expected Cash on Hand is saved with the count, so its variance stays as of today. A saved count cannot be edited; record a new one instead.
-          </div>
-        </div>
-        <div className="pcp-modal-foot">
-          <button className="pcp-btn" onClick={onClose}>Cancel</button>
-          <button className="pcp-btn pcp-btn-primary" disabled={!valid}
-            onClick={() => onSave({ date, countedAmount: round2(counted), countedBy: countedBy.trim(), remarks: remarks.trim(), expectedCoh: position.coh })}>
-            <Check size={13} /> Save Count
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function PcfAnalysisTab({ funds, disbursements, liquidations, reimbursements, replenishments, cashCounts, canRecordCount, onRecordCount }) {
-  const [counting, setCounting] = useState(null);
+function PcfAnalysisTab({ funds, disbursements, liquidations, reimbursements, replenishments, cashCounts }) {
 
   const rows = useMemo(() => (funds || [])
     .filter((f) => (Number(f.beginningBalance) || 0) > 0 || f.custodian)
@@ -253,7 +192,6 @@ function PcfAnalysisTab({ funds, disbursements, liquidations, reimbursements, re
                   <th style={{ textAlign: "right" }}>COH %</th>
                   <th>Last Cash Count</th>
                   <th style={{ textAlign: "right" }}>Variance</th>
-                  {canRecordCount && <th></th>}
                 </tr>
               </thead>
               <tbody>
@@ -294,16 +232,9 @@ function PcfAnalysisTab({ funds, disbursements, liquidations, reimbursements, re
                           </>
                         )}
                       </td>
-                      {canRecordCount && (
-                        <td>
-                          <button className="pcp-btn pcp-btn-sm" onClick={() => setCounting(r)} title="Record a cash count for this fund">
-                            <Plus size={12} /> Cash Count
-                          </button>
-                        </td>
-                      )}
                     </tr>
                   );
-                }) : <tr><td colSpan={canRecordCount ? 10 : 9} className="pcp-empty">No funds to show</td></tr>}
+                }) : <tr><td colSpan={9} className="pcp-empty">No funds to show</td></tr>}
               </tbody>
               {rows.length > 0 && (
                 <tfoot>
@@ -314,7 +245,7 @@ function PcfAnalysisTab({ funds, disbursements, liquidations, reimbursements, re
                     <td className="pcp-num" style={{ textAlign: "right" }}>{pesoB(total.inProcess)}</td>
                     {cohCell(total.coh, totalPct, totalPct < PCF_COH_FLAG_PCT)}
                     {pctCell(totalPct, totalPct < PCF_COH_FLAG_PCT)}
-                    <td colSpan={canRecordCount ? 3 : 2}></td>
+                    <td colSpan={2}></td>
                   </tr>
                 </tfoot>
               )}
@@ -359,14 +290,10 @@ function PcfAnalysisTab({ funds, disbursements, liquidations, reimbursements, re
         <div className="pcp-hint" style={{ fontSize: 11.5, lineHeight: 1.5 }}>
           <b>For Liquidation</b> — cash released on vouchers whose liquidation has not been submitted, plus unreturned change on submitted ones.{" "}
           <b>Liquidation in Process</b> — submitted liquidations and custodian-approved reimbursements, less completed replenishments.{" "}
-          <b>Cash on Hand</b> — Fund Amount − For Liquidation − Liquidation in Process; it should match the cash counted.
+          <b>Cash on Hand</b> — Fund Amount − For Liquidation − Liquidation in Process; it should match the cash counted. Cash counts are submitted by the custodians in the Cash Count module.
         </div>
       </div>
 
-      {counting && (
-        <CashCountModal fund={counting.fund} position={counting.pos} onClose={() => setCounting(null)}
-          onSave={(c) => { onRecordCount(counting.fund, c); setCounting(null); }} />
-      )}
     </div>
   );
 }

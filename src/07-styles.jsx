@@ -1819,6 +1819,8 @@ const MONITORING_MODULES = [
   { key: "aging", label: "Liquidation Aging", icon: Clock },
   /* Cash position of every fund (26-pcf-analysis.jsx). */
   { key: "analysis", label: "PCF Analysis", icon: Wallet },
+  /* Custodians' denomination cash count (27-cash-count.jsx). */
+  { key: "cashcount", label: "Cash Count", icon: Banknote },
 ];
 
 /* Encode / decode a plant-scoped tab key, e.g. "A1+::requests". */

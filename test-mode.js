@@ -15,6 +15,9 @@
     { user: "a1plusadmin@a1plus.com", password: TEST_PASSWORD, role: "SuperAdmin", name: "Grace Gan" },
     { user: "accounting@a1plus.com", password: TEST_PASSWORD, role: "Accounting", name: "Accounting Department" },
     { user: "finance@a1plus.com", password: TEST_PASSWORD, role: "Finance", name: "Finance Department" },
+    { user: "superuser@a1plus.com", password: TEST_PASSWORD, role: "SuperAdmin", name: "System Superuser" },
+    { user: "puradr@a1plus.com", password: TEST_PASSWORD, role: "Custodian", name: "Pura Barloso", plants: ["ST", "D1", "D2", "D3", "D5", "D6", "D7", "D8", "D9", "RG"] },
+    { user: "lita@a1plus.com", password: TEST_PASSWORD, role: "Custodian", name: "Angelita Bayani", plants: ["WARNER"] },
   ];
 
   /* ---- Second lock: nothing in this tab may reach the live database ---- */
@@ -137,6 +140,10 @@
   liquidation("WARNER", 1985.75, merge(CUSTODIAN()));
   reimbursement("WARNER", 1260, "FOR FINAL APPROVAL", merge(CUSTODIAN()));
 
+  /* Sample cash counts (Dec 2026): one balanced, one short. */
+  add("cashCounts", { id: "t-cc-1", branchCode: "A1+", date: day(2), time: "09:30", denominations: { "1000": 584 }, countedAmount: 584000, expectedCoh: 584000, variance: 0, status: "BALANCED", countedBy: "Finance Department", remarks: "", createdBy: "Finance Department", createdByEmail: "finance@a1plus.com", createdAt: stamp(2, 1) });
+  add("cashCounts", { id: "t-cc-2", branchCode: "WARNER", date: day(9), time: "16:45", denominations: { "1000": 61, "500": 1, "100": 1, "50": 1 }, countedAmount: 61650, expectedCoh: 62000, variance: -350, status: "SHORTAGE", countedBy: "Angelita Bayani", remarks: "Sample - change from a cash advance not yet returned", createdBy: "Angelita Bayani", createdByEmail: "lita@a1plus.com", createdAt: stamp(9, 8) });
+
   add("replenishments", { id: "t-rpl-0", replenishmentNo: "RPL-T-2026-9001", date: day(20), branchCode: "A1+", amount: 8000, preparedBy: "Accounting Department", status: "Completed", completedBy: "Accounting Department", completedAt: stamp(16, 3), acumaticaPoNo: "PO-SAMPLE-01", acumaticaApvNo: "APV-SAMPLE-01", remarks: "Sample completed replenishment", liquidationIds: [doneA], reimbursementIds: [doneB] });
 
   /* ---- Shared between accounts and tabs in this browser ----
@@ -198,7 +205,7 @@
     var help = document.createElement("div");
     help.id = "pcp-test-logins";
     help.style.cssText = "position:fixed;left:22px;top:22px;z-index:99999;padding:12px 16px;border-radius:10px;background:#fff176;color:#3b2a00;border:2px solid #e0a800;font:13px/1.5 Arial,sans-serif;display:none";
-    help.innerHTML = "<b>Test logins</b> (password for all: <b>" + TEST_PASSWORD + "</b>)<br>Grace Gan: a1plusadmin@a1plus.com<br>Accounting: accounting@a1plus.com<br>Finance: finance@a1plus.com";
+    help.innerHTML = "<b>Test logins</b> (password for all: <b>" + TEST_PASSWORD + "</b>)<br>Grace Gan: a1plusadmin@a1plus.com<br>Accounting: accounting@a1plus.com<br>Finance: finance@a1plus.com<br>System Superuser: superuser@a1plus.com<br>Pura Barloso (Disney, RG): puradr@a1plus.com<br>Angelita Bayani (Warner): lita@a1plus.com";
     document.body.appendChild(help);
     setInterval(function () { help.style.display = document.querySelector("input[type=password]") ? "block" : "none"; }, 400);
   });
