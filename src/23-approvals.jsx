@@ -653,7 +653,8 @@ function ApprovalModuleTab({
      reimbursement in its usual detail window. */
   const [openLiqId, setOpenLiqId] = useState(null);
   const [detail, setDetail] = useState(null);
-  const sort = useTableSort("date", "desc", "seriesNo");
+  /* Latest series number first by default (owner's instruction, Dec 2026). */
+  const sort = useTableSort("seriesNo", "desc", "date");
 
   /* ---- Every submitted transaction, with its approval stage ---- */
   const pcaAll = useMemo(
